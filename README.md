@@ -176,6 +176,39 @@ Call *mle* with the `--help` flag to display all available cli arguments:
 mle --help
 ```
 
+### Draw a graph of links and anchors
+
+From the repository root, try this example with *mle*, Python 3.6+
+and [Graphviz](https://graphviz.org/) (`dot`).
+It creates two files with the same anchor name in a temporary directory.
+
+``` bash
+docs=$(mktemp -d)
+mkdir "$docs/guide"
+printf '%s\n' '<a id="start"></a>' '' '[Guide](guide/page.html#start)' > "$docs/index.md"
+printf '%s\n' '<h1 id="start">Guide</h1>' '<a href="../index.md">Home</a>' > "$docs/guide/page.html"
+(
+    cd "$docs" || exit 1
+    mle --anchors --result-format json index.md guide/page.html > links.json
+)
+python3 examples/graph.py < "$docs/links.json" > "$docs/links.dot"
+dot -Tsvg "$docs/links.dot" -o "$docs/links.svg"
+dot -Tpng -Gdpi=192 "$docs/links.dot" -o "$docs/links.png"
+echo "$docs"
+```
+
+Open `links.svg` or `links.png` in the printed directory.
+Boxes represent documents and ellipses represent fragment targets.
+Dashed arrows connect each document to its extracted anchors.
+Solid arrows show links, so the link from `index.md` points to
+`guide/page.html#start`, while the return link points to `index.md`.
+
+The [example script](examples/graph.py) resolves relative paths from each
+source file and treats `#start` as a fragment in that file.
+Use forward slashes and a common working directory for input paths.
+Repeated arrows of the same kind are combined.
+The script does not decode URLs or check whether targets exist.
+
 ## Funding
 
 This project was funded by the European Regional Development Fund (ERDF)
