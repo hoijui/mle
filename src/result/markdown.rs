@@ -14,6 +14,36 @@ use crate::link::Link;
 
 use super::{Type, Writer, WriterOpt};
 
+// Keep user-provided text in one table cell, even for pipes and newlines.
+fn cell_text(text: &str) -> String {
+    use std::fmt::Write as _;
+
+    let mut cell = String::new();
+    for ch in text.chars() {
+        if ch.is_control() || "\\|`<>&*_[]~".contains(ch) {
+            write!(cell, "&#{};", u32::from(ch)).unwrap();
+        } else {
+            cell.push(ch);
+        }
+    }
+    cell
+}
+
+fn link_cell(label: &str, destination: &str) -> String {
+    if label.is_empty()
+        || destination.contains(['|', '\\', '`', '<', '>'])
+        || destination.chars().any(char::is_control)
+        || destination.starts_with("javascript:")
+        || destination.starts_with("data:")
+    {
+        return cell_text(label);
+    }
+    if destination.contains(['(', ')', ' ']) {
+        return format!("[`{label}`](<{destination}>)");
+    }
+    format!("[`{label}`]({destination})")
+}
+
 #[allow(clippy::struct_excessive_bools)]
 pub struct Sink {
     extended: bool,
@@ -45,7 +75,12 @@ impl Sink {
             )
             .await?;
             for markup_file in &self.markup_files {
-                let line = format!("- `{}`", markup_file.display());
+                let name = markup_file.display().to_string();
+                let line = if name.contains(['`', '\n', '\r']) {
+                    format!("- {}\n", cell_text(&name))
+                } else {
+                    format!("- `{name}`\n")
+                };
                 writer.write_all(line.as_bytes()).await?;
             }
         }
@@ -243,28 +278,22 @@ because the chosen output format writes everything into one file."
     async fn sink_link(&mut self, link: &Link) -> io::Result<()> {
         self.write_links_header().await?;
         let mut writer = self.stream.lock().await;
+        let file = link.source.file.to_string();
+        let source = link_cell(&file, &file);
         let target_without_fragment = link.target.without_fragment().to_string();
-        let target_no_frag = if target_without_fragment.is_empty() {
-            String::new()
-        } else {
-            format!("[`{target_without_fragment}`]({target_without_fragment}) ")
-        };
+        let target_no_frag = link_cell(&target_without_fragment, &target_without_fragment);
         let target_frag = link.target.fragment().map_or_else(String::new, |fragment| {
-            format!("[`{}`]({}) ", fragment, link.target)
+            link_cell(fragment, &link.target.to_string())
         });
         let line = if self.extended {
             format!(
-                "| [`{}`]({}) | {} | {} | {} | {} | {} | {} | {}| {}| {} | {} | {} | {} |",
-                link.source.file,
-                link.source.file,
+                "| {source} | {} | {} | {} | {} | {} | {} | {target_no_frag} | {target_frag} | {} | {} | {} | {} |\n",
                 link.source.pos.line,
                 link.source.pos.column,
                 link.source.file.is_file_system(),
                 link.source.file.is_url(),
                 link.source.file.is_local(),
                 link.source.file.is_remote(),
-                target_no_frag,
-                target_frag,
                 link.target.is_file_system(),
                 link.target.is_url(),
                 link.target.is_local(),
@@ -272,13 +301,8 @@ because the chosen output format writes everything into one file."
             )
         } else {
             format!(
-                "| [`{}`]({}) | {} | {} | {}| {}|",
-                link.source.file,
-                link.source.file,
-                link.source.pos.line,
-                link.source.pos.column,
-                target_no_frag,
-                target_frag,
+                "| {source} | {} | {} | {target_no_frag} | {target_frag} |\n",
+                link.source.pos.line, link.source.pos.column,
             )
         };
         writer.write_all(line.as_bytes()).await?;
@@ -292,28 +316,24 @@ because the chosen output format writes everything into one file."
     async fn sink_anchor(&mut self, anchor: &Anchor) -> io::Result<()> {
         self.write_anchors_header().await?;
         let mut writer = self.stream.lock().await;
+        let file = anchor.source.file.to_string();
+        let source = link_cell(&file, &file);
+        let name = cell_text(&anchor.name);
         let line = if self.extended {
             format!(
-                "| [`{}`]({}) | {} | {} | {} | {} | {} | {} | {} | {} |",
-                anchor.source.file,
-                anchor.source.file,
+                "| {source} | {} | {} | {} | {} | {} | {} | {name} | {} |\n",
                 anchor.source.pos.line,
                 anchor.source.pos.column,
                 anchor.source.file.is_file_system(),
                 anchor.source.file.is_url(),
                 anchor.source.file.is_local(),
                 anchor.source.file.is_remote(),
-                anchor.name,
                 anchor.r#type,
             )
         } else {
             format!(
-                "| [`{}`]({}) | {} | {} | {} |",
-                anchor.source.file,
-                anchor.source.file,
-                anchor.source.pos.line,
-                anchor.source.pos.column,
-                anchor.name,
+                "| {source} | {} | {} | {name} |\n",
+                anchor.source.pos.line, anchor.source.pos.column,
             )
         };
         writer.write_all(line.as_bytes()).await?;
