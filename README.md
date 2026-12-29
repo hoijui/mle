@@ -170,6 +170,24 @@ git ls-files **.{html,md} -z | tr '\0' '\n' > /tmp/link-check_files.csv
 mle --markup-files-list /tmp/link-check_files.csv
 ```
 
+To report links and anchors together, write both to stdout:
+
+``` bash
+mle README.md --result-format ttl --anchors > report.ttl
+mle README.md --result-format html --anchors > report.html
+```
+
+Use `--links-file links.html --anchors anchors.html` with `--result-format html`
+to write separate reports. The same options work with `ttl`.
+Use `--result-extended` to include location flags and anchor types.
+
+HTML displays the extracted values as text in tables.
+Turtle uses one blank node per occurrence, of type `mle:Link` or `mle:Anchor`.
+The `mle:` prefix expands to `https://github.com/hoijui/mle#`.
+Properties use the JSON field names. Paths and link targets are string literals
+so relative paths can be read without resolving them against the report location.
+Links without fragments omit `mle:trg_fragment`.
+
 Call *mle* with the `--help` flag to display all available cli arguments:
 
 ``` bash
