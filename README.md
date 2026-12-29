@@ -176,6 +176,40 @@ Call *mle* with the `--help` flag to display all available cli arguments:
 mle --help
 ```
 
+### Output formats
+
+Use `--result-format` (`-F`) to select plain text (`txt`, the default),
+Markdown (`md`), CSV (`csv`), TSV (`tsv`), JSON (`json`),
+RDF/Turtle (`ttl`) or HTML (`html`).
+By default, *mle* extracts links.
+Add `--anchors -` to include anchors on stdout,
+or combine it with `--no-links` to extract only anchors.
+
+``` bash
+mle -F md --anchors - README.md > report.md
+mle -F html --anchors - README.md > report.html
+mle -F ttl --anchors - --result-extended README.md > report.ttl
+```
+
+HTML and Turtle write one document per destination.
+For example, to keep links and anchors in separate files, use:
+
+``` bash
+mle -F ttl --links-file links.ttl --anchors anchors.ttl README.md
+```
+
+HTML displays the extracted values as text in separate tables
+for links and anchors.
+The fragment cell has a `data-missing` attribute for `page.md`
+and is empty without that attribute for `page.md#`.
+In Turtle, each occurrence is a blank node of type `mle:Link` or `mle:Anchor`.
+The prefix `mle:` stands for `https://github.com/hoijui/mle#`.
+Properties use the JSON field names, e.g. `mle:src_file` and `mle:trg_link`.
+Targets are strings, so relative paths are preserved.
+A missing fragment produces no `mle:trg_fragment` triple.
+Use `--result-extended` (`-E`) for additional properties,
+such as the anchor type and whether a target is local.
+
 ## Funding
 
 This project was funded by the European Regional Development Fund (ERDF)

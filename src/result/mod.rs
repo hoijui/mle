@@ -5,6 +5,7 @@
 mod csv;
 mod json;
 mod markdown;
+mod report;
 mod txt;
 
 use async_std::io::{ErrorKind, Write};
@@ -37,13 +38,15 @@ const EXT_CSV: &str = "csv";
 const EXT_TSV: &str = "tsv";
 const EXT_JSON: &str = "json";
 const EXT_RDF_TURTLE: &str = "ttl";
-const ALL_EXTS: [&str; 6] = [
+const EXT_HTML: &str = "html";
+const ALL_EXTS: [&str; 7] = [
     EXT_TEXT,
     EXT_MARKDOWN,
     EXT_CSV,
     EXT_TSV,
     EXT_JSON,
     EXT_RDF_TURTLE,
+    EXT_HTML,
 ];
 
 #[derive(Default, Debug, Clone, Copy, Serialize, Deserialize)]
@@ -55,6 +58,7 @@ pub enum Type {
     Tsv,
     Json,
     RdfTurtle,
+    Html,
 }
 
 impl ValueEnum for Type {
@@ -66,6 +70,7 @@ impl ValueEnum for Type {
             Self::Tsv,
             Self::Json,
             Self::RdfTurtle,
+            Self::Html,
         ]
     }
 
@@ -84,6 +89,7 @@ impl Type {
             Self::Tsv => EXT_TSV,
             Self::Json => EXT_JSON,
             Self::RdfTurtle => EXT_RDF_TURTLE,
+            Self::Html => EXT_HTML,
         }
     }
 }
@@ -98,6 +104,7 @@ impl FromStr for Type {
             EXT_CSV => Self::Csv,
             EXT_JSON => Self::Json,
             EXT_RDF_TURTLE | "turtle" | "rdf" | "rdf-turtle" => Self::RdfTurtle,
+            EXT_HTML => Self::Html,
             _ => Err(std::io::Error::new(
                 ErrorKind::InvalidInput,
                 format!(
@@ -143,13 +150,17 @@ pub async fn sink(
         Type::Json => json::Sink::init,
         Type::Markdown => markdown::Sink::init,
         Type::Csv | Type::Tsv => csv::Sink::init,
-        Type::RdfTurtle => Err(std::io::Error::new(
-            ErrorKind::InvalidInput,
-            "Result format not yet supported",
-        ))?,
+        Type::RdfTurtle | Type::Html => report::Sink::init,
     };
     let links_writer = construct_out_stream_opt(&config.links).await?;
-    let anchors_writer = construct_out_stream_opt(&config.anchors).await?;
+    // One document needs just one writer, even if both options name the same file.
+    let anchors_writer = if matches!(config.result_format, Type::RdfTurtle | Type::Html)
+        && report::shared_output(config).await
+    {
+        None
+    } else {
+        construct_out_stream_opt(&config.anchors).await?
+    };
     let mut sink = sink_init(config.result_format, config, links_writer, anchors_writer).await?;
     for link in links {
         // thread::sleep::sleep(std::time::Duration::new(0, 200000000));
